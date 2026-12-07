@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import type { AdoptionApplication, Cat, CatVideo, DonationSettings, ShelterArticle } from '../src/types';
+import type { AdoptionApplication, Cat, CatVideo, DonationSettings, PhotoAlbumItem, ShelterArticle } from '../src/types';
 
 export const MEDIA_DIR = path.resolve(process.cwd(), 'data', 'media');
 
@@ -124,6 +124,14 @@ export function externalizeDonationMedia(settings: DonationSettings): DonationSe
 
 export function inlineDonationMedia(settings: DonationSettings): DonationSettings {
   return { ...settings, image: restoreMediaUrl(settings.image) };
+}
+
+export function externalizePhotoAlbumMedia(items: PhotoAlbumItem[]): PhotoAlbumItem[] {
+  return items.map((item) => ({ ...item, image: storeDataUrl(item.image) }));
+}
+
+export function inlinePhotoAlbumMedia(items: PhotoAlbumItem[]): PhotoAlbumItem[] {
+  return items.map((item) => ({ ...item, image: restoreMediaUrl(item.image) }));
 }
 
 export function externalizeApplicationMedia(application: AdoptionApplication): AdoptionApplication {

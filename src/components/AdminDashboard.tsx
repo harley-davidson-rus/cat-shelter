@@ -43,8 +43,9 @@ import {
   CirclePlay,
   Menu,
   ChevronDown,
+  Images,
 } from 'lucide-react';
-import { Cat, AdoptionApplication, ApplicationStatus, ShelterArticle, ShelterStats, SiteContacts, DonationSettings, UserAccount, OwnerContentKind } from '../types';
+import { Cat, AdoptionApplication, ApplicationStatus, ShelterArticle, ShelterStats, SiteContacts, DonationSettings, UserAccount, OwnerContentKind, PhotoAlbumItem } from '../types';
 import realCatPhoto from '../assets/defaultCat';
 import {
   apiLogin,
@@ -74,6 +75,7 @@ import { PASSWORD_PATTERN, PASSWORD_REQUIREMENTS } from '../utils/password';
 import { OwnerDashboard } from './OwnerDashboard';
 import { PasswordInput } from './PasswordInput';
 import { UsersManagement } from './UsersManagement';
+import { PhotoAlbumAdmin } from './PhotoAlbumAdmin';
 
 interface AdminDashboardProps {
   isOpen: boolean;
@@ -92,6 +94,8 @@ interface AdminDashboardProps {
   onSaveSiteContacts: (contacts: SiteContacts) => Promise<void>;
   donationSettings: DonationSettings;
   onSaveDonationSettings: (settings: DonationSettings) => Promise<void>;
+  photoAlbum: PhotoAlbumItem[];
+  onSavePhotoAlbum: (photos: PhotoAlbumItem[]) => Promise<void>;
   onAddNewCat: () => void;
   onEditCat: (cat: Cat) => void;
   onDeleteCat: (catId: string) => void;
@@ -113,13 +117,14 @@ interface AdminDashboardProps {
   onAuthenticated: () => Promise<void> | void;
 }
 
-type AdminTabId = 'applications' | 'cats' | 'articles' | 'users' | 'stats' | 'contacts' | 'donations' | 'analytics' | 'database';
+type AdminTabId = 'applications' | 'cats' | 'album' | 'articles' | 'users' | 'stats' | 'contacts' | 'donations' | 'analytics' | 'database';
 
 const DEFAULT_ADMIN_TAB: AdminTabId = 'applications';
 const ADMIN_TAB_STORAGE_PREFIX = 'shelter:admin-dashboard-tab:';
 const ADMIN_TAB_IDS: ReadonlySet<AdminTabId> = new Set([
   'applications',
   'cats',
+  'album',
   'articles',
   'users',
   'stats',
@@ -207,6 +212,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onSaveSiteContacts,
   donationSettings,
   onSaveDonationSettings,
+  photoAlbum,
+  onSavePhotoAlbum,
   onAddNewCat,
   onEditCat,
   onDeleteCat,
@@ -855,6 +862,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }> = [
     { id: 'applications', label: 'Заявки', icon: ClipboardList, count: applications.length },
     { id: 'cats', label: 'Котики', icon: CatIcon, count: cats.length },
+    { id: 'album', label: 'Фотоальбом', icon: Images, count: photoAlbum.length },
     { id: 'articles', label: 'Новости', icon: PenTool, count: articles.length },
     { id: 'users', label: 'Пользователи', icon: Users },
     { id: 'contacts', label: 'Параметры организации', icon: MapPin },
@@ -1314,7 +1322,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </>
                 )}
               </div>
-              <div className="hidden lg:grid grid-cols-9 gap-2 w-full">
+              <div className="hidden lg:grid grid-cols-10 gap-2 w-full">
                 <button
                   onClick={() => selectAdminTab('applications')}
                   title="Заявки на усыновление"
@@ -1356,6 +1364,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     }`}
                   >
                     {cats.length}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => selectAdminTab('album')}
+                  title="Фотоальбом передержки"
+                  className={`min-w-0 px-2.5 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                    activeTab === 'album'
+                      ? 'bg-amber-500 text-white shadow-sm'
+                      : 'bg-white text-stone-600 border border-stone-200 hover:bg-stone-100'
+                  }`}
+                >
+                  <Images className="w-4 h-4" />
+                  <span>Фото</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-xs ${activeTab === 'album' ? 'bg-amber-600 text-white' : 'bg-stone-200 text-stone-700'}`}>
+                    {photoAlbum.length}
                   </span>
                 </button>
 
@@ -1497,6 +1521,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 setNewPasswordConfirm('');
               }}
             />}
+
+            {activeTab === 'album' && (
+              <PhotoAlbumAdmin photos={photoAlbum} onSave={onSavePhotoAlbum} />
+            )}
 
             {/* TAB 1: Applications Management */}
             {activeTab === 'applications' && (

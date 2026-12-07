@@ -120,6 +120,14 @@ export interface DonationSettings {
   supplies: string[];
 }
 
+export interface PhotoAlbumItem {
+  id: string;
+  kind: 'photo' | 'video';
+  image: string;
+  caption: string;
+  createdAt: string;
+}
+
 export interface DatabaseBackupSettings {
   time: string;
   retentionCount: number;

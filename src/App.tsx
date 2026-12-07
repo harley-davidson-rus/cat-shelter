@@ -4,12 +4,13 @@ import { HeroSection } from './components/HeroSection';
 import { CatFilter } from './components/CatFilter';
 import { CatCard } from './components/CatCard';
 import { NewsSection } from './components/NewsSection';
+import { PhotoAlbumSection } from './components/PhotoAlbumSection';
 import { AdoptionRulesSection } from './components/AdoptionRulesSection';
 import { ShelterAboutSection } from './components/ShelterAboutSection';
 import { Footer } from './components/Footer';
 import { SHELTER_INFO } from './data/cats';
 import { INITIAL_ARTICLES } from './data/news';
-import { Cat, AdoptionApplication, FilterOptions, ApplicationStatus, ShelterArticle, ShelterStats, SiteContacts, DonationSettings, OwnerContentKind } from './types';
+import { Cat, AdoptionApplication, FilterOptions, ApplicationStatus, ShelterArticle, ShelterStats, SiteContacts, DonationSettings, OwnerContentKind, PhotoAlbumItem } from './types';
 import { Sparkles, Heart, Search, Check, AlertCircle, Plus, Download, Upload, ArrowUp } from 'lucide-react';
 import { cleanupOldStorageKeys } from './utils/storage';
 import {
@@ -40,6 +41,7 @@ import {
   apiUpdateShelterStats,
   apiUpdateSiteContacts,
   apiUpdateDonationSettings,
+  apiUpdatePhotoAlbum,
   apiDownloadDatabaseBackup,
   apiImportDatabaseBackup,
   apiGetCatRatings,
@@ -142,6 +144,7 @@ export default function App() {
       'Средства от блох и гельминтов',
     ],
   });
+  const [photoAlbum, setPhotoAlbum] = useState<PhotoAlbumItem[]>([]);
 
   // Liked article IDs
   const [likedArticleIds, setLikedArticleIds] = useState<string[]>(['art-1']);
@@ -393,6 +396,7 @@ export default function App() {
           shelterStats: serverShelterStats,
           siteContacts: serverSiteContacts,
           donationSettings: serverDonationSettings,
+          photoAlbum: serverPhotoAlbum,
         } = await apiGetBootstrap();
 
         const loadedCats = Array.isArray(serverCats) ? serverCats : [];
@@ -417,6 +421,9 @@ export default function App() {
         }
         if (serverDonationSettings) {
           setDonationSettings(serverDonationSettings);
+        }
+        if (Array.isArray(serverPhotoAlbum)) {
+          setPhotoAlbum(serverPhotoAlbum);
         }
         if (serverSettings) {
           if (Array.isArray(serverSettings.favorites)) {
@@ -766,6 +773,12 @@ export default function App() {
     showToast('Раздел «Помочь котикам» обновлён');
   };
 
+  const handleSavePhotoAlbum = async (photos: PhotoAlbumItem[]) => {
+    const savedPhotos = await apiUpdatePhotoAlbum(photos);
+    setPhotoAlbum(savedPhotos);
+    showToast('Фотоальбом обновлён');
+  };
+
   const scrollToCats = () => {
     const el = document.getElementById('cats');
     if (el) {
@@ -824,6 +837,8 @@ export default function App() {
         isLoading={!catsLoaded}
         shelterStats={shelterStats}
       />
+
+      <PhotoAlbumSection photos={photoAlbum} />
 
       {/* News, Stories & Events Section */}
       <NewsSection
@@ -1035,6 +1050,8 @@ export default function App() {
         onSaveSiteContacts={handleSaveSiteContacts}
         donationSettings={donationSettings}
         onSaveDonationSettings={handleSaveDonationSettings}
+        photoAlbum={photoAlbum}
+        onSavePhotoAlbum={handleSavePhotoAlbum}
         onAddNewCat={() => {
           setEditingCat(null);
           setIsAddEditModalOpen(true);

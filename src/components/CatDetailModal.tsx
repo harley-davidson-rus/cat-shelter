@@ -151,6 +151,16 @@ export const CatDetailModal: React.FC<CatDetailModalProps> = ({
     ? 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)'
     : 'none';
 
+  const selectMediaType = (type: 'photo' | 'video') => {
+    if (type === 'photo') {
+      if (galleryPhotos.length === 0) return;
+      setActiveMediaType('photo');
+      return;
+    }
+    if (galleryVideos.length === 0) return;
+    setActiveMediaType('video');
+  };
+
   useEffect(() => {
     setActivePhotoIdx(0);
     setActiveVideoIdx(0);
@@ -600,8 +610,9 @@ export const CatDetailModal: React.FC<CatDetailModalProps> = ({
 
                 {/* Media Switcher floating tabs on bottom left of media player */}
                 <div className="absolute bottom-3 left-3 z-20 flex items-center gap-1.5 bg-black/70 backdrop-blur-md p-1 rounded-xl">
-                  <button
-                    onClick={() => setActiveMediaType('photo')}
+                  {galleryPhotos.length > 0 && <button
+                    type="button"
+                    onClick={() => selectMediaType('photo')}
                     className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
                       activeMediaType === 'photo'
                         ? 'bg-white text-stone-900 shadow-xs'
@@ -610,11 +621,12 @@ export const CatDetailModal: React.FC<CatDetailModalProps> = ({
                   >
                     <ImageIcon className="w-3.5 h-3.5" />
                     <span>Фото ({galleryPhotos.length})</span>
-                  </button>
+                  </button>}
 
                   {galleryVideos.length > 0 && (
                     <button
-                      onClick={() => setActiveMediaType('video')}
+                      type="button"
+                      onClick={() => selectMediaType('video')}
                       className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
                         activeMediaType === 'video'
                           ? 'bg-amber-500 text-white shadow-xs'
@@ -999,6 +1011,36 @@ export const CatDetailModal: React.FC<CatDetailModalProps> = ({
               <X className="w-6 h-6" />
             </button>
           </div>
+
+          {galleryPhotos.length > 0 && galleryVideos.length > 0 && (
+            <div
+              className="absolute left-3 top-4 z-70 flex items-center gap-1 rounded-xl bg-black/70 p-1 backdrop-blur-md sm:left-4"
+              role="tablist"
+              aria-label="Тип медиа"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeMediaType === 'photo'}
+                onClick={() => selectMediaType('photo')}
+                className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${activeMediaType === 'photo' ? 'bg-white text-stone-900 shadow-sm' : 'text-white/80 hover:text-white'}`}
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+                Фото ({galleryPhotos.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeMediaType === 'video'}
+                onClick={() => selectMediaType('video')}
+                className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${activeMediaType === 'video' ? 'bg-amber-500 text-white shadow-sm' : 'text-white/80 hover:text-white'}`}
+              >
+                <Video className="h-3.5 w-3.5" />
+                Видео ({galleryVideos.length})
+              </button>
+            </div>
+          )}
 
           {/* Animated fullscreen media swipe track */}
           <div

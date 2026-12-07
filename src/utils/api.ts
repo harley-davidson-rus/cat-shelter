@@ -1,6 +1,6 @@
 import {
   Cat, AdoptionApplication, ShelterArticle, ApplicationStatus, ShelterStats, SiteContacts, DonationSettings,
-  AuthSession, OwnerContent, OwnerContentKind, UserAccount, UserRole,
+  AuthSession, OwnerContent, OwnerContentKind, UserAccount, UserRole, PhotoAlbumItem,
 } from '../types';
 import realCatPhoto from '../assets/defaultCat';
 
@@ -69,6 +69,7 @@ export interface BootstrapData {
   shelterStats: ShelterStats;
   siteContacts: SiteContacts;
   donationSettings: DonationSettings;
+  photoAlbum: PhotoAlbumItem[];
 }
 
 export const ADMIN_SESSION_EXPIRED_EVENT = 'shelter:admin-session-expired';
@@ -227,6 +228,14 @@ export function apiUpdateDonationSettings(settings: DonationSettings): Promise<D
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(settings),
+  });
+}
+
+export function apiUpdatePhotoAlbum(items: PhotoAlbumItem[]): Promise<PhotoAlbumItem[]> {
+  return request('/api/photo-album', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(items),
   });
 }
 

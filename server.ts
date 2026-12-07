@@ -15,6 +15,7 @@ import {
   getShelterStats, setShelterStats,
   getSiteContacts, setSiteContacts,
   getDonationSettings, setDonationSettings,
+  getPhotoAlbum, setPhotoAlbum,
   getPreferences, setPreference, getCatRatings, recordSiteVisit, getVisitAnalytics, verifyAdminPassword, changeAdminPassword,
   createAdminSession, hasAdminSession, deleteAdminSession,
   getDatabaseStats, getMediaAsset, setDatabaseBackupSettings,
@@ -88,6 +89,13 @@ const donationSettingsSchema = z.object({
   image: z.string().min(1).max(14000000),
   supplies: z.array(z.string().trim().min(1).max(200)).min(1).max(30),
 });
+const photoAlbumSchema = z.array(z.object({
+  id: z.string().trim().min(1).max(120),
+  kind: z.enum(['photo', 'video']).default('photo'),
+  image: z.string().min(1).max(14000000),
+  caption: z.string().trim().max(300),
+  createdAt: z.string().trim().min(1).max(50),
+})).max(80);
 const passwordSchema = z.string()
   .min(4, 'Пароль должен содержать минимум 4 символа')
   .max(200, 'Пароль не должен быть длиннее 200 символов');
@@ -1033,6 +1041,13 @@ async function startServer() {
   });
   app.put('/api/donation-settings', requireAdmin, requireRole('administrator'), async (req, res, next) => {
     try { res.json(await setDonationSettings(validate(donationSettingsSchema, req.body))); } catch (error) { next(error); }
+  });
+
+  app.get('/api/photo-album', async (_req, res, next) => {
+    try { res.json(await getPhotoAlbum()); } catch (error) { next(error); }
+  });
+  app.put('/api/photo-album', requireAdmin, async (req, res, next) => {
+    try { res.json(await setPhotoAlbum(validate(photoAlbumSchema, req.body))); } catch (error) { next(error); }
   });
 
   app.get('/api/cats/:id/memo-print', requireAdmin, async (req, res, next) => {

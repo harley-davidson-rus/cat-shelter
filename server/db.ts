@@ -5,7 +5,7 @@ import crypto from 'crypto';
 import pg, { type PoolClient } from 'pg';
 import bcrypt from 'bcryptjs';
 import {
-  Cat, AdoptionApplication, ShelterArticle, ShelterStats, SiteContacts, DonationSettings, DatabaseBackupSettings,
+  Cat, AdoptionApplication, ShelterArticle, ShelterStats, SiteContacts, DonationSettings, DatabaseBackupSettings, PhotoAlbumItem,
   OwnerContent, OwnerContentKind, UserAccount, UserRole,
 } from '../src/types';
 import { INITIAL_CATS } from '../src/data/cats';
@@ -16,6 +16,7 @@ import {
   externalizeArticleMedia,
   externalizeCatMedia,
   externalizeDonationMedia,
+  externalizePhotoAlbumMedia,
   decodeMediaDataUrl,
   getMediaMimeType,
   getStoredMediaFileName,
@@ -92,6 +93,7 @@ export interface BootstrapData {
   shelterStats: ShelterStats;
   siteContacts: SiteContacts;
   donationSettings: DonationSettings;
+  photoAlbum: PhotoAlbumItem[];
 }
 
 const LEGACY_DB_FILE = path.resolve(process.cwd(), 'data', 'shelter_db.json');
@@ -142,6 +144,24 @@ function normalizeDonationSettings(data?: Partial<DonationSettings> | null): Don
     image: typeof data?.image === 'string' && data.image ? data.image : '/images/donation-qr.jpg',
     supplies: supplies.length ? supplies : DEFAULT_DONATION_SUPPLIES,
   };
+}
+
+function normalizePhotoAlbum(data?: unknown): PhotoAlbumItem[] {
+  if (!Array.isArray(data)) return [];
+  return data.flatMap((value): PhotoAlbumItem[] => {
+    if (!value || typeof value !== 'object') return [];
+    const item = value as Partial<PhotoAlbumItem>;
+    if (typeof item.id !== 'string' || !item.id.trim() || typeof item.image !== 'string' || !item.image.trim()) return [];
+    return [{
+      id: item.id.trim().slice(0, 120),
+      kind: item.kind === 'video' ? 'video' : 'photo',
+      image: item.image,
+      caption: typeof item.caption === 'string' ? item.caption.trim().slice(0, 300) : '',
+      createdAt: typeof item.createdAt === 'string' && !Number.isNaN(Date.parse(item.createdAt))
+        ? item.createdAt
+        : new Date().toISOString(),
+    }];
+  }).slice(0, 80);
 }
 
 function collectMediaFileNames(value: unknown, result = new Set<string>()): Set<string> {
@@ -233,6 +253,13 @@ async function storeArticleMedia(article: ShelterArticle): Promise<ShelterArticl
 async function storeDonationMedia(settings: DonationSettings): Promise<DonationSettings> {
   await persistInlineMedia(settings);
   const stored = externalizeDonationMedia(settings);
+  await persistMediaReferences(stored);
+  return stored;
+}
+
+async function storePhotoAlbumMedia(items: PhotoAlbumItem[]): Promise<PhotoAlbumItem[]> {
+  await persistInlineMedia(items);
+  const stored = externalizePhotoAlbumMedia(items);
   await persistMediaReferences(stored);
   return stored;
 }
@@ -393,6 +420,10 @@ export async function initDatabase(): Promise<ServerDbStats> {
   );
   await pool.query(
     'INSERT INTO site_settings (key, data) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING',
+    ['photo_album', JSON.stringify([])]
+  );
+  await pool.query(
+    'INSERT INTO site_settings (key, data) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING',
     ['database_backup_schedule', DEFAULT_DATABASE_BACKUP_SETTINGS]
   );
   await pool.query("DELETE FROM site_settings WHERE key = 'agreement_template'");
@@ -449,12 +480,13 @@ export async function getBootstrapData(ownerId: string): Promise<BootstrapData> 
     readCats(pool),
     readApplications(pool, ownerId),
     readArticles(pool),
-    pool.query<Pick<BootstrapData, 'preferences' | 'shelterStats' | 'siteContacts' | 'donationSettings'>>(`
+    pool.query<Pick<BootstrapData, 'preferences' | 'shelterStats' | 'siteContacts' | 'donationSettings' | 'photoAlbum'>>(`
       SELECT
         COALESCE((SELECT data FROM user_preferences WHERE owner_id = $1), '{}'::jsonb) AS preferences,
         (SELECT data FROM site_settings WHERE key = 'shelter_stats') AS "shelterStats",
         (SELECT data FROM site_settings WHERE key = 'site_contacts') AS "siteContacts",
-        (SELECT data FROM site_settings WHERE key = 'donation_settings') AS "donationSettings"
+        (SELECT data FROM site_settings WHERE key = 'donation_settings') AS "donationSettings",
+        (SELECT data FROM site_settings WHERE key = 'photo_album') AS "photoAlbum"
     `, [ownerId]),
   ]);
   return {
@@ -464,6 +496,7 @@ export async function getBootstrapData(ownerId: string): Promise<BootstrapData> 
     articles,
     siteContacts: normalizeSiteContacts(result.rows[0].siteContacts),
     donationSettings: normalizeDonationSettings(result.rows[0].donationSettings),
+    photoAlbum: normalizePhotoAlbum(result.rows[0].photoAlbum),
   };
 }
 
@@ -681,6 +714,40 @@ export async function setDonationSettings(settings: DonationSettings): Promise<D
     ['donation_settings', storedSettings]
   );
   return storedSettings;
+}
+
+export async function getPhotoAlbum(): Promise<PhotoAlbumItem[]> {
+  const result = await pool.query<{ data: PhotoAlbumItem[] }>(
+    'SELECT data FROM site_settings WHERE key = $1',
+    ['photo_album'],
+  );
+  return normalizePhotoAlbum(result.rows[0]?.data);
+}
+
+export async function setPhotoAlbum(items: PhotoAlbumItem[]): Promise<PhotoAlbumItem[]> {
+  const normalized = normalizePhotoAlbum(items);
+  const previous = await getPhotoAlbum();
+  const storedItems = await storePhotoAlbumMedia(normalized);
+  const nextImages = new Set(storedItems.map((item) => item.image));
+  const removedImages = previous.filter((item) => !nextImages.has(item.image)).map((item) => item.image);
+  const client = await pool.connect();
+  let deletedFiles: string[] = [];
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      'INSERT INTO site_settings (key, data) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = now()',
+      ['photo_album', JSON.stringify(storedItems)],
+    );
+    deletedFiles = await deleteUnreferencedMediaAssets(client, removedImages);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+  await removeLegacyMediaFiles(deletedFiles);
+  return storedItems;
 }
 
 export async function getDatabaseBackupSettings(): Promise<DatabaseBackupSettings> {
