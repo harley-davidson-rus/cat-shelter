@@ -198,11 +198,11 @@ export const PhotoAlbumAdmin: React.FC<PhotoAlbumAdminProps> = ({ photos, onSave
                     <span className="text-xs text-stone-500">Видео до 60 секунд и 8 МБ</span>
                   </div>
                   <input ref={inputRef} type="file" accept="image/*,video/mp4,video/webm,video/ogg,video/quicktime" onChange={handleFileInput} className="hidden" />
-                  <input ref={captureInputRef} type="file" accept="image/*,video/*" capture="environment" onChange={handleFileInput} className="hidden" />
+                  <input ref={captureInputRef} type="file" accept="image/*" capture="environment" onChange={handleFileInput} className="hidden" />
 
                   <div className="grid grid-cols-1 gap-2 sm:hidden">
                     <button type="button" onClick={() => captureInputRef.current?.click()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-bold text-white hover:bg-amber-600">
-                      <Camera className="h-5 w-5" /> Снять фото или видео
+                      <Camera className="h-5 w-5" /> Сделать фото
                     </button>
                     <button type="button" onClick={() => inputRef.current?.click()} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm font-bold text-stone-800 hover:border-amber-400 hover:bg-amber-50">
                       <Upload className="h-5 w-5 text-amber-600" /> Выбрать из галереи
