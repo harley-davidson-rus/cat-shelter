@@ -80,6 +80,7 @@ import { PhotoAlbumAdmin } from './PhotoAlbumAdmin';
 interface AdminDashboardProps {
   isOpen: boolean;
   onClose: () => void;
+  isInitialDataLoading: boolean;
   initialOwnerCatId?: string | null;
   initialOwnerContentKind?: Extract<OwnerContentKind, 'photo' | 'video'> | null;
   // Cats data & actions
@@ -199,6 +200,7 @@ const STATUS_CONFIG: Record<
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   isOpen,
   onClose,
+  isInitialDataLoading,
   initialOwnerCatId,
   initialOwnerContentKind,
   cats,
@@ -234,6 +236,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
   const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [isAdminDataLoading, setIsAdminDataLoading] = useState(false);
 
   const [emailInput, setEmailInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
@@ -268,6 +271,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [newDirectoryName, setNewDirectoryName] = useState('');
   const [newDirectoryError, setNewDirectoryError] = useState('');
   const [isCreatingDirectory, setIsCreatingDirectory] = useState(false);
+
+  const loadInitialAdminData = async () => {
+    setIsAdminDataLoading(true);
+    try {
+      await Promise.resolve(onAuthenticated());
+    } finally {
+      setIsAdminDataLoading(false);
+    }
+  };
 
   React.useEffect(() => {
     if (!isOpen) return;
@@ -322,7 +334,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         setCurrentUser(user);
         setIsCheckingSession(false);
         if (session.authenticated && user?.role !== 'owner') {
-          void Promise.resolve(onAuthenticated()).catch(() => {});
+          void loadInitialAdminData().catch(() => {});
         }
       })
       .catch((error) => {
@@ -699,7 +711,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setAuthMessage('');
       setPasswordInput('');
       if (inviteCatId) window.history.replaceState(null, '', window.location.pathname);
-      if (session.user.role !== 'owner') await onAuthenticated();
+      if (session.user.role !== 'owner') await loadInitialAdminData();
     } catch (error) {
       setLoginError(error instanceof Error ? error.message : 'Неверное имя пользователя или пароль.');
     }
@@ -1257,7 +1269,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         ) : currentUser?.role === 'owner' ? (
           <OwnerDashboard user={currentUser} onUserChange={setCurrentUser} initialCatId={initialOwnerCatId} initialContentKind={initialOwnerContentKind} />
         ) : (
-          <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="relative flex-1 flex flex-col overflow-hidden">
+            {(isInitialDataLoading || isAdminDataLoading) && (
+              <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-white/95 text-stone-700 backdrop-blur-sm" role="status" aria-live="polite">
+                <RefreshCw className="h-8 w-8 animate-spin text-amber-500" />
+                <p className="font-heading text-base font-bold">Загружаем данные панели…</p>
+                <p className="text-xs text-stone-500">Анкеты, заявки и публикации появятся через несколько секунд</p>
+              </div>
+            )}
             {/* Navigation Tabs Bar */}
             <div className="relative z-20 px-3 sm:px-8 py-2.5 sm:py-3 bg-stone-50 border-b border-stone-200 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 shrink-0">
               <div className="relative lg:hidden">

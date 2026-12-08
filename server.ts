@@ -18,7 +18,7 @@ import {
   getPhotoAlbum, setPhotoAlbum,
   getPreferences, setPreference, getCatRatings, recordSiteVisit, getVisitAnalytics, verifyAdminPassword, changeAdminPassword,
   createAdminSession, hasAdminSession, deleteAdminSession,
-  getDatabaseStats, getMediaAsset, setDatabaseBackupSettings,
+  getDatabaseStats, getMediaAsset, getLegacyArticleVideoAsset, setDatabaseBackupSettings,
   authenticateUser, createUserSession, deleteUserSession, getUserBySession, attachUserCat, setPendingUserCat,
   registerOwner, resendVerification, verifyRegistration, createPasswordReset, resetPassword,
   changeUserPassword, updateUserProfile, listUsers, createStaffUser, updateManagedUser, assignUserCats, deleteManagedUser,
@@ -112,6 +112,18 @@ const createBackupDirectorySchema = z.object({
 });
 const preferenceKeys = new Set(['favorites', 'likedArticleIds']);
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function externalizeLegacyArticleVideos(articles: ShelterArticle[]): ShelterArticle[] {
+  return articles.map((article) => ({
+    ...article,
+    videos: article.videos?.map((video) => ({
+      ...video,
+      url: video.url.startsWith('data:')
+        ? `/legacy-media/articles/${encodeURIComponent(article.id)}/videos/${encodeURIComponent(video.id)}`
+        : video.url,
+    })),
+  }));
+}
 
 function parseCookies(req: Request): Record<string, string> {
   const result: Record<string, string> = {};
@@ -815,6 +827,47 @@ async function startServer() {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '60mb' }));
   app.use(express.urlencoded({ extended: true, limit: '60mb' }));
+  const sendMedia = (
+    req: Request,
+    res: Response,
+    asset: { fileName: string; mimeType: string; content: Buffer },
+    cacheControl: string,
+  ): void => {
+    const etag = `"${asset.fileName.split('.')[0]}"`;
+    res.setHeader('Content-Type', asset.mimeType);
+    res.setHeader('Cache-Control', cacheControl);
+    res.setHeader('ETag', etag);
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (req.headers['if-none-match'] === etag) {
+      res.status(304).end();
+      return;
+    }
+
+    const range = req.headers.range;
+    if (range) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+      if (!match) {
+        res.status(416).setHeader('Content-Range', `bytes */${asset.content.length}`).end();
+        return;
+      }
+      const start = match[1] ? Number(match[1]) : 0;
+      const end = match[2] ? Number(match[2]) : asset.content.length - 1;
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end >= asset.content.length) {
+        res.status(416).setHeader('Content-Range', `bytes */${asset.content.length}`).end();
+        return;
+      }
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${asset.content.length}`);
+      res.setHeader('Content-Length', String(end - start + 1));
+      res.end(asset.content.subarray(start, end + 1));
+      return;
+    }
+
+    res.setHeader('Content-Length', String(asset.content.length));
+    res.end(asset.content);
+  };
+
   app.get('/media/:fileName', async (req, res, next) => {
     try {
       const asset = await getMediaAsset(req.params.fileName);
@@ -822,40 +875,17 @@ async function startServer() {
         res.status(404).type('text/plain').send('Медиафайл не найден');
         return;
       }
-
-      const etag = `"${asset.fileName.split('.')[0]}"`;
-      res.setHeader('Content-Type', asset.mimeType);
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      res.setHeader('ETag', etag);
-      res.setHeader('Accept-Ranges', 'bytes');
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      if (req.headers['if-none-match'] === etag) {
-        res.status(304).end();
+      sendMedia(req, res, asset, 'public, max-age=31536000, immutable');
+    } catch (error) { next(error); }
+  });
+  app.get('/legacy-media/articles/:articleId/videos/:videoId', async (req, res, next) => {
+    try {
+      const asset = await getLegacyArticleVideoAsset(req.params.articleId, req.params.videoId);
+      if (!asset) {
+        res.status(404).type('text/plain').send('Медиафайл не найден');
         return;
       }
-
-      const range = req.headers.range;
-      if (range) {
-        const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-        if (!match) {
-          res.status(416).setHeader('Content-Range', `bytes */${asset.content.length}`).end();
-          return;
-        }
-        const start = match[1] ? Number(match[1]) : 0;
-        const end = match[2] ? Number(match[2]) : asset.content.length - 1;
-        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end >= asset.content.length) {
-          res.status(416).setHeader('Content-Range', `bytes */${asset.content.length}`).end();
-          return;
-        }
-        res.status(206);
-        res.setHeader('Content-Range', `bytes ${start}-${end}/${asset.content.length}`);
-        res.setHeader('Content-Length', String(end - start + 1));
-        res.end(asset.content.subarray(start, end + 1));
-        return;
-      }
-
-      res.setHeader('Content-Length', String(asset.content.length));
-      res.end(asset.content);
+      sendMedia(req, res, asset, 'public, max-age=86400');
     } catch (error) { next(error); }
   });
   app.get('/sitemap.xml', async (_req, res, next) => {
@@ -942,7 +972,10 @@ async function startServer() {
   });
 
   app.get('/api/bootstrap', async (req: ShelterRequest, res, next) => {
-    try { res.json(await getBootstrapData(req.visitorId as string)); } catch (error) { next(error); }
+    try {
+      const data = await getBootstrapData(req.visitorId as string);
+      res.json({ ...data, articles: externalizeLegacyArticleVideos(data.articles) });
+    } catch (error) { next(error); }
   });
 
   app.get('/api/cats', async (_req, res, next) => {
@@ -1004,7 +1037,7 @@ async function startServer() {
   });
 
   app.get('/api/articles', async (_req, res, next) => {
-    try { res.json(await getAllArticles()); } catch (error) { next(error); }
+    try { res.json(externalizeLegacyArticleVideos(await getAllArticles())); } catch (error) { next(error); }
   });
   app.post('/api/articles', requireAdmin, async (req, res, next) => {
     try { res.status(201).json(await createArticle(validate(objectSchema, req.body) as never)); } catch (error) { next(error); }

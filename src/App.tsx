@@ -75,9 +75,35 @@ const getLocalDateKey = () => {
 
 let visitRecordedForThisPageLoad = false;
 
+interface PublicBootstrapCache {
+  savedAt: number;
+  cats: Cat[];
+  articles: ShelterArticle[];
+  shelterStats: ShelterStats;
+  siteContacts: SiteContacts;
+  donationSettings: DonationSettings;
+  photoAlbum: PhotoAlbumItem[];
+}
+
+const PUBLIC_BOOTSTRAP_CACHE_KEY = 'shelter:public-bootstrap:v1';
+const PUBLIC_BOOTSTRAP_CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+
+const readPublicBootstrapCache = (): PublicBootstrapCache | null => {
+  try {
+    const cached = JSON.parse(window.localStorage.getItem(PUBLIC_BOOTSTRAP_CACHE_KEY) || 'null') as PublicBootstrapCache | null;
+    if (!cached || Date.now() - cached.savedAt > PUBLIC_BOOTSTRAP_CACHE_MAX_AGE) return null;
+    if (!Array.isArray(cached.cats) || !Array.isArray(cached.articles) || !Array.isArray(cached.photoAlbum)) return null;
+    return cached;
+  } catch {
+    return null;
+  }
+};
+
+const initialBootstrapCache = readPublicBootstrapCache();
+
 export default function App() {
   // Cats catalog state: loaded from computer server database
-  const [cats, setCats] = useState<Cat[]>([]);
+  const [cats, setCats] = useState<Cat[]>(() => initialBootstrapCache?.cats || []);
 
   useEffect(() => {
     if (visitRecordedForThisPageLoad) return;
@@ -91,7 +117,7 @@ export default function App() {
     const preloadTimer = window.setTimeout(() => { void loadAdminDashboard(); }, 300);
     return () => window.clearTimeout(preloadTimer);
   }, []);
-  const [catsLoaded, setCatsLoaded] = useState(false);
+  const [catsLoaded, setCatsLoaded] = useState(Boolean(initialBootstrapCache));
   const [heroDateKey, setHeroDateKey] = useState(getLocalDateKey);
 
   useEffect(() => {
@@ -115,12 +141,12 @@ export default function App() {
   }, [cats, heroDateKey]);
 
   // Articles & stories state: loaded from computer server database
-  const [articles, setArticles] = useState<ShelterArticle[]>(() => INITIAL_ARTICLES);
-  const [shelterStats, setShelterStats] = useState<ShelterStats>({
+  const [articles, setArticles] = useState<ShelterArticle[]>(() => initialBootstrapCache?.articles || INITIAL_ARTICLES);
+  const [shelterStats, setShelterStats] = useState<ShelterStats>(() => initialBootstrapCache?.shelterStats || ({
     adoptedCount: SHELTER_INFO.stats.adoptedCount,
     currentCount: SHELTER_INFO.stats.currentCount,
-  });
-  const [siteContacts, setSiteContacts] = useState<SiteContacts>({
+  }));
+  const [siteContacts, setSiteContacts] = useState<SiteContacts>(() => initialBootstrapCache?.siteContacts || ({
     address: SHELTER_INFO.address,
     visitingHours: SHELTER_INFO.visitingHours,
     phone: SHELTER_INFO.phone,
@@ -131,9 +157,9 @@ export default function App() {
     vkUrl: SHELTER_INFO.vkUrl,
     youtubeUrl: SHELTER_INFO.youtubeUrl,
     rutubeUrl: SHELTER_INFO.rutubeUrl,
-  });
+  }));
 
-  const [donationSettings, setDonationSettings] = useState<DonationSettings>({
+  const [donationSettings, setDonationSettings] = useState<DonationSettings>(() => initialBootstrapCache?.donationSettings || ({
     title: 'Помочь переводом',
     description: 'Отсканируйте QR-код в мобильном приложении банка.',
     image: '/images/donation-qr.jpg',
@@ -143,8 +169,8 @@ export default function App() {
       'Когтеточки и прочные переноски',
       'Средства от блох и гельминтов',
     ],
-  });
-  const [photoAlbum, setPhotoAlbum] = useState<PhotoAlbumItem[]>([]);
+  }));
+  const [photoAlbum, setPhotoAlbum] = useState<PhotoAlbumItem[]>(() => initialBootstrapCache?.photoAlbum || []);
 
   // Liked article IDs
   const [likedArticleIds, setLikedArticleIds] = useState<string[]>(['art-1']);
@@ -439,6 +465,24 @@ export default function App() {
             setLikedArticleIds(serverSettings.likedArticleIds);
           }
 
+        }
+
+        try {
+          const publicCache: PublicBootstrapCache = {
+            savedAt: Date.now(),
+            cats: loadedCats,
+            articles: Array.isArray(serverArts) ? serverArts : [],
+            shelterStats: serverShelterStats,
+            siteContacts: {
+              ...serverSiteContacts,
+              rutubeUrl: serverSiteContacts.rutubeUrl || SHELTER_INFO.rutubeUrl,
+            },
+            donationSettings: serverDonationSettings,
+            photoAlbum: Array.isArray(serverPhotoAlbum) ? serverPhotoAlbum : [],
+          };
+          window.localStorage.setItem(PUBLIC_BOOTSTRAP_CACHE_KEY, JSON.stringify(publicCache));
+        } catch {
+          // A fresh server response is still used when browser storage is unavailable or full.
         }
       } catch (err) {
         console.error('Error loading data from computer database:', err);
@@ -1037,6 +1081,7 @@ export default function App() {
       {isAdminModalOpen && <AdminDashboard
         isOpen={isAdminModalOpen}
         onClose={closeAdminDashboard}
+        isInitialDataLoading={!catsLoaded}
         initialOwnerCatId={initialOwnerDashboardCatId}
         initialOwnerContentKind={initialOwnerContentKind}
         cats={cats}
@@ -1080,14 +1125,10 @@ export default function App() {
         onUpdateApplicationStatus={handleUpdateApplicationStatus}
         onDeleteApplication={handleDeleteApplication}
         onAuthenticated={async () => {
-          const [loadedApplications, loadedRatings, loadedAnalytics] = await Promise.all([
-            apiGetAdminApplications(),
-            apiGetCatRatings(),
-            apiGetVisitAnalytics(30),
-          ]);
+          const loadedApplications = await apiGetAdminApplications();
           setAdminApplications(loadedApplications);
-          setCatRatings(loadedRatings);
-          setVisitAnalytics(loadedAnalytics);
+          void apiGetCatRatings().then(setCatRatings).catch(() => {});
+          void apiGetVisitAnalytics(30).then(setVisitAnalytics).catch(() => {});
         }}
       />}
 

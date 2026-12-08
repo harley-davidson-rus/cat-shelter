@@ -613,9 +613,15 @@ export async function createArticle(data: Omit<ShelterArticle, 'id' | 'published
 export async function updateArticle(id: string, data: Partial<ShelterArticle>): Promise<ShelterArticle | null> {
   const current = (await readArticles(pool)).find((article) => article.id === id);
   if (!current) return null;
+  const videos = data.videos?.map((video) => {
+    if (!video.url.startsWith('/legacy-media/articles/')) return video;
+    const storedVideo = current.videos?.find((candidate) => candidate.id === video.id);
+    return storedVideo ? { ...video, url: storedVideo.url } : video;
+  });
   const article = await storeArticleMedia({
     ...current,
     ...data,
+    ...(videos ? { videos } : {}),
     id: current.id,
     publishedAt: current.publishedAt,
     likesCount: current.likesCount || 0,
@@ -786,6 +792,17 @@ export async function getMediaAsset(fileName: string): Promise<StoredMediaAsset 
   if (!result.rowCount) return null;
   const row = result.rows[0];
   return { fileName: row.file_name, mimeType: row.mime_type, content: row.content, sizeBytes: row.size_bytes };
+}
+
+export async function getLegacyArticleVideoAsset(articleId: string, videoId: string): Promise<StoredMediaAsset | null> {
+  const result = await pool.query<{ url: string }>(
+    'SELECT url FROM article_videos WHERE article_id = $1 AND video_id = $2',
+    [articleId, videoId],
+  );
+  const media = result.rowCount ? decodeMediaDataUrl(result.rows[0].url) : null;
+  return media
+    ? { fileName: media.fileName, mimeType: media.mimeType, content: media.content, sizeBytes: media.content.length }
+    : null;
 }
 
 export async function getPreferences(ownerId: string): Promise<Record<string, unknown>> {

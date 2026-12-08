@@ -20,6 +20,7 @@ const MIME_EXTENSIONS: Record<string, string> = {
   'video/mp4': 'mp4',
   'video/webm': 'webm',
   'video/quicktime': 'mov',
+  'video/mov': 'mov',
   'video/3gpp': '3gp',
 };
 
