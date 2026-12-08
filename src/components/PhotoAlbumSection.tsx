@@ -23,6 +23,7 @@ export const PhotoAlbumSection: React.FC<PhotoAlbumSectionProps> = ({ photos }) 
     () => [...photos].sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt)),
     [photos],
   );
+  const latestPhoto = sortedPhotos.find((item) => item.kind !== 'video');
   const lightboxItems = sortedPhotos.map((photo) => ({
     id: photo.id,
     kind: photo.kind === 'video' ? 'video' as const : 'photo' as const,
@@ -56,28 +57,42 @@ export const PhotoAlbumSection: React.FC<PhotoAlbumSectionProps> = ({ photos }) 
           type="button"
           onClick={() => sortedPhotos.length > 0 && setIsAlbumOpen(true)}
           disabled={sortedPhotos.length === 0}
-          className="group relative flex w-full flex-col items-start justify-between gap-6 overflow-hidden rounded-3xl border border-amber-200 bg-white p-6 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-xl disabled:transform-none disabled:cursor-default disabled:hover:border-amber-200 disabled:hover:shadow-sm sm:flex-row sm:items-center sm:p-8"
+          className="group relative grid w-full grid-cols-1 items-center gap-6 overflow-hidden rounded-3xl border border-amber-200 bg-white p-6 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-amber-300 hover:shadow-xl disabled:transform-none disabled:cursor-default disabled:hover:border-amber-200 disabled:hover:shadow-sm sm:p-8 lg:grid-cols-[minmax(0,1fr)_20rem]"
         >
           <span className="absolute -right-10 -top-14 h-44 w-44 rounded-full bg-amber-100/70 transition-transform duration-500 group-hover:scale-110" />
-          <span className="relative flex min-w-0 items-start gap-4 sm:items-center">
-            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-lg shadow-amber-500/20 sm:h-16 sm:w-16">
-              <Images className="h-7 w-7 sm:h-8 sm:w-8" />
-            </span>
-            <span className="min-w-0">
-              <span className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-bold text-amber-700">
-                <Camera className="h-3.5 w-3.5" /> Свежие кадры из жизни подопечных
+          <span className="relative min-w-0">
+            <span className="flex min-w-0 items-start gap-4 sm:items-center">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-lg shadow-amber-500/20 sm:h-16 sm:w-16">
+                <Images className="h-7 w-7 sm:h-8 sm:w-8" />
               </span>
-              <span className="block font-heading text-2xl font-extrabold tracking-tight text-stone-900 sm:text-3xl">Фотоальбом «Доброта для кота»</span>
-              <span className="mt-1 block max-w-2xl text-xs text-stone-500 sm:text-sm">
-                {sortedPhotos.length > 0
-                  ? `Будни передержки, новые знакомства и маленькие радости наших котиков · ${mediaCountLabel}`
-                  : 'Новые фотографии скоро появятся — мы готовим свежие кадры из передержки.'}
+              <span className="min-w-0">
+                <span className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-bold text-amber-700">
+                  <Camera className="h-3.5 w-3.5" /> Свежие кадры из жизни подопечных
+                </span>
+                <span className="block font-heading text-2xl font-extrabold tracking-tight text-stone-900 sm:text-3xl">Фотоальбом «Доброта для кота»</span>
+                <span className="mt-1 block max-w-2xl text-xs text-stone-500 sm:text-sm">
+                  {sortedPhotos.length > 0
+                    ? `Будни передержки, новые знакомства и маленькие радости наших котиков · ${mediaCountLabel}`
+                    : 'Новые фотографии скоро появятся — мы готовим свежие кадры из передержки.'}
+                </span>
               </span>
             </span>
+            {sortedPhotos.length > 0 && (
+              <span className="mt-5 inline-flex shrink-0 items-center gap-2 rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-bold text-white transition group-hover:bg-amber-600">
+                Открыть фотоальбом <ArrowRight className="h-4 w-4" />
+              </span>
+            )}
           </span>
-          {sortedPhotos.length > 0 && (
-            <span className="relative inline-flex shrink-0 items-center gap-2 rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-bold text-white transition group-hover:bg-amber-600">
-              Открыть фотоальбом <ArrowRight className="h-4 w-4" />
+
+          {latestPhoto && (
+            <span className="relative block aspect-[4/3] w-full overflow-hidden rounded-2xl bg-stone-100 shadow-lg ring-1 ring-stone-200">
+              <img src={latestPhoto.image} alt={latestPhoto.caption || 'Последняя фотография из передержки'} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+              <span className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+              <span className="absolute left-3 top-3 rounded-full bg-amber-500 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm">Новое фото</span>
+              <span className="absolute inset-x-0 bottom-0 p-4 text-white">
+                {latestPhoto.caption && <span className="line-clamp-2 block text-sm font-bold">{latestPhoto.caption}</span>}
+                <span className="mt-1 flex items-center gap-1 text-xs text-white/80"><CalendarDays className="h-3.5 w-3.5" />{photoDate(latestPhoto.createdAt)}</span>
+              </span>
             </span>
           )}
         </button>
