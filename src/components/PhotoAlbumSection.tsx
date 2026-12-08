@@ -3,6 +3,7 @@ import { ArrowRight, CalendarDays, Camera, Images, Maximize2, Play, X } from 'lu
 import { createPortal } from 'react-dom';
 import { PhotoAlbumItem } from '../types';
 import { MediaLightbox } from './MediaLightbox';
+import { lockBodyScroll } from '../utils/bodyScrollLock';
 
 interface PhotoAlbumSectionProps {
   photos: PhotoAlbumItem[];
@@ -34,15 +35,17 @@ export const PhotoAlbumSection: React.FC<PhotoAlbumSectionProps> = ({ photos }) 
 
   useEffect(() => {
     if (!isAlbumOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    return lockBodyScroll();
+  }, [isAlbumOpen]);
+
+  useEffect(() => {
+    if (!isAlbumOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !activePhotoId) setIsAlbumOpen(false);
     };
     window.addEventListener('keydown', closeOnEscape);
     return () => {
       window.removeEventListener('keydown', closeOnEscape);
-      document.body.style.overflow = previousOverflow;
     };
   }, [activePhotoId, isAlbumOpen]);
 

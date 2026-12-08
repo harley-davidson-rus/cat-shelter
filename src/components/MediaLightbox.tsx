@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Image as ImageIcon, Play, Video, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
+import { lockBodyScroll } from '../utils/bodyScrollLock';
 
 export interface LightboxMediaItem {
   id: string;
@@ -58,8 +59,10 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = ({ items, initialItem
   };
 
   useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    return lockBodyScroll();
+  }, []);
+
+  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
       if (event.key === 'ArrowLeft' && previous !== null && !isSwipeAnimating) finishSwipe('previous');
@@ -68,7 +71,6 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = ({ items, initialItem
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
     };
   }, [activeIndex, isSwipeAnimating, items.length, next, onClose, previous]);
 
